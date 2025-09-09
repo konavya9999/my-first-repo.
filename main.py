@@ -1,36 +1,52 @@
 import streamlit as st
-from pymongo import MongoClient
-from bson.objectid import ObjectId
 
-from view_all import view_all_ui
+# Local Imports 
+from view_all import view_all_ui # this one what i given in seprate name in  newfile
 from add_contact import add_contact_ui
 from update_contact import update_contact_ui
 from delete_contact import delete_contact_ui
+from database import ( # it is telling about  coonecting to db connection
+    get_all_contacts,
+    add_contact,
+    update_contact,
+    delete_contact,
+    check_db_connection
+)
 
-# MongoDB setup
-client = MongoClient("mongodb://localhost:27017/")
-db = client["Details"]
-contacts = db["contacts"]
+st.title("📱 Contact Manager") 
 
-# Helper functions
-def get_all_contacts():
-    return list(contacts.find())
-def add_contact(name, email, phone):
-    contacts.insert_one({"name": name, "email": email, "phone": phone})
-def update_contact(contact_id, name, email, phone):
-    contacts.update_one({"_id": ObjectId(contact_id)}, {"$set": {"name": name, "email": email, "phone": phone}})
-def delete_contact(contact_id):
-    contacts.delete_one({"_id": ObjectId(contact_id)})
+# Database Connection Check 
+if not check_db_connection(): # it is chicking the db connection
+    st.error("🚨 Database connection failed! Please ensure MongoDB is running and accessible.")
+    st.stop()
 
-st.title("📱 Contact Manager")
-action = st.radio("Choose an action:", ["View ALL", "Add", "Update", "Delete"])
+# Navigation State Management 
+actions = ["View ALL", "Add", "Update", "Delete"]
 
-if action == "View ALL":
+# Initialize session state for navigation if it doesn't exist
+if 'action' not in st.session_state:
+    st.session_state.action = "View ALL"
+
+# Callback to update session state when radio button changes
+def update_action():
+    st.session_state.action = st.session_state.radio_action
+
+# Display the radio button and bind it to session state
+st.radio( # action button
+    "Choose an action:",
+    actions,
+    key='radio_action',
+    on_change=update_action,
+    index=actions.index(st.session_state.action)
+)
+
+# Page Routing 
+if st.session_state.action == "View ALL":
     view_all_ui(get_all_contacts)
-elif action == "Add":
-    add_contact_ui(add_contact)
-elif action == "Update":
-    update_contact_ui(get_all_contacts, update_contact, contacts)
-elif action == "Delete":
-    delete_contact_ui(get_all_contacts, delete_contact)
-
+elif st.session_state.action == "Add":
+    # Pass a function that allows the add page to navigate back to the main view
+    add_contact_ui(add_contact, lambda: st.session_state.update(action="View ALL"))
+elif st.session_state.action == "Update":
+    update_contact_ui(get_all_contacts, update_contact, lambda: st.session_state.update(action="View ALL"))
+elif st.session_state.action == "Delete":
+    delete_contact_ui(get_all_contacts, delete_contact, lambda: st.session_state.update(action="View ALL"))
